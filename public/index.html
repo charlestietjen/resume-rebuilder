@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Resume Rebuilder</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <h1>Resume Rebuilder</h1>
+        <button id="new-run-btn" class="btn btn-secondary btn-sm" type="button">+ New</button>
+      </div>
+      <div class="sidebar-subtitle">Past Applications</div>
+      <ul id="history-list" class="history-list">
+        <li class="history-empty">Loading...</li>
+      </ul>
+
+      <div class="bookmarklet-box">
+        <div class="sidebar-subtitle">Browser Bookmarklet</div>
+        <p class="bookmarklet-help">Drag this button to your bookmarks bar, then click it on any job posting (Indeed, LinkedIn, etc.):</p>
+        <div class="bookmarklet-actions">
+          <a id="bookmarklet-link" class="btn btn-secondary btn-sm" href="#">+ Send Job to Rebuilder</a>
+          <button id="copy-bookmarklet-btn" class="btn btn-secondary btn-sm" type="button">Copy</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <nav class="top-tabs" role="tablist">
+        <button class="tab-btn active" data-tab="tailor" type="button">Tailor &amp; Generate</button>
+        <button class="tab-btn" data-tab="feed" type="button">
+          Job Feed <span id="feed-count-badge" class="tab-badge">0</span>
+        </button>
+        <button class="tab-btn" data-tab="tracker" type="button">
+          Applied Tracker <span id="tracker-count-badge" class="tab-badge">0</span>
+        </button>
+      </nav>
+
+      <div id="api-warning" class="banner banner-warning hidden">
+        <strong>Setup needed:</strong> Add your <code>GEMINI_API_KEY</code> to <code>.env</code> (see <code>.env.example</code>) and restart the server.
+      </div>
+
+      <div id="tab-tailor" class="tab-panel">
+        <section id="input-section" class="card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <h2>Tailor Application</h2>
+              <span id="linked-job-badge" class="badge hidden"></span>
+            </div>
+            <span id="model-badge" class="badge"></span>
+          </div>
+
+        <form id="generate-form">
+          <div class="field-row">
+            <div class="field">
+              <label for="company-input">Company (optional override)</label>
+              <input id="company-input" type="text" placeholder="Auto-detected from job description" />
+            </div>
+            <div class="field">
+              <label for="role-input">Role (optional override)</label>
+              <input id="role-input" type="text" placeholder="Auto-detected from job description" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="jd-input">Job Description</label>
+            <textarea
+              id="jd-input"
+              rows="9"
+              placeholder="Paste the full job description here..."
+              required
+            ></textarea>
+          </div>
+
+          <div class="field">
+            <label for="notes-input">Tailoring Notes (optional)</label>
+            <input
+              id="notes-input"
+              type="text"
+              placeholder="e.g., Emphasize Deno/Temporal voice AI work, keep cover letter under 200 words"
+            />
+          </div>
+
+          <div class="form-actions">
+            <button id="generate-btn" class="btn btn-primary" type="submit">
+              Generate Resume &amp; Cover Letter
+            </button>
+            <span id="status-text" class="status-text"></span>
+          </div>
+
+          <div id="error-box" class="banner banner-error hidden"></div>
+        </form>
+      </section>
+
+      <section id="results-section" class="results-section hidden">
+        <div class="results-header">
+          <div>
+            <h2 id="result-title">Company — Role</h2>
+            <p id="result-meta" class="muted"></p>
+          </div>
+          <div class="results-actions">
+            <span id="page-badge" class="badge"></span>
+            <a id="download-pdf" class="btn btn-secondary btn-sm" target="_blank" download="resume.pdf">Download PDF</a>
+            <a id="download-tex" class="btn btn-secondary btn-sm" target="_blank" download="resume.tex">Download .tex</a>
+          </div>
+        </div>
+
+        <div id="warnings-box" class="banner banner-warning hidden"></div>
+
+        <div class="results-grid">
+          <div class="card pane">
+            <div class="pane-header">
+              <h3>Tailored Resume (PDF)</h3>
+            </div>
+            <iframe id="pdf-preview" class="pdf-frame" title="Tailored Resume PDF"></iframe>
+          </div>
+
+          <div class="card pane">
+            <div class="pane-header">
+              <h3>Cover Letter (Plain Text)</h3>
+              <div class="pane-actions">
+                <button id="copy-cl-btn" class="btn btn-secondary btn-sm" type="button">Copy Text</button>
+                <a id="download-cl" class="btn btn-secondary btn-sm" target="_blank" download="cover_letter.txt">Download .txt</a>
+              </div>
+            </div>
+            <textarea id="cover-letter-text" class="cover-letter-box" readonly></textarea>
+          </div>
+        </div>
+      </section>
+      </div>
+
+      <div id="tab-feed" class="tab-panel hidden">
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>Job Portal Aggregator</h2>
+              <p class="muted small-text">Toronto &amp; Remote opportunities posted within the last 3 days, matched to your profile.</p>
+            </div>
+            <button id="fetch-jobs-btn" class="btn btn-primary" type="button">Fetch Fresh Jobs (&le; 3d)</button>
+          </div>
+
+          <div class="feed-controls">
+            <input id="feed-keywords-input" type="text" placeholder="Optional custom keywords (comma-separated, leave blank for profile defaults)" />
+          </div>
+
+          <div id="fetch-summary-box" class="banner banner-info hidden"></div>
+
+          <div class="filter-bar">
+            <input id="feed-search" type="search" placeholder="Search title, company, or description..." />
+            <select id="feed-location-filter">
+              <option value="all">Location: All</option>
+              <option value="toronto">Toronto</option>
+              <option value="remote">Remote</option>
+            </select>
+            <select id="feed-source-filter">
+              <option value="all">Source: All</option>
+              <option value="remotive">Remotive</option>
+              <option value="remoteok">RemoteOK</option>
+              <option value="jobicy">Jobicy</option>
+              <option value="himalayas">Himalayas</option>
+              <option value="workingnomads">Working Nomads</option>
+              <option value="weworkremotely">We Work Remotely</option>
+              <option value="indeed">Indeed (Bookmarklet)</option>
+              <option value="glassdoor">Glassdoor (Bookmarklet)</option>
+              <option value="linkedin">LinkedIn (Bookmarklet)</option>
+            </select>
+            <select id="feed-status-filter">
+              <option value="all">Status: Active</option>
+              <option value="new">New</option>
+              <option value="saved">Saved</option>
+              <option value="applied">Applied</option>
+              <option value="archived">Archived</option>
+            </select>
+            <select id="feed-sort">
+              <option value="score">Sort: Best Match</option>
+              <option value="newest">Sort: Newest</option>
+            </select>
+          </div>
+        </section>
+
+        <div id="feed-list" class="jobs-list">
+          <div class="card empty-state">Click <strong>Fetch Fresh Jobs</strong> to pull in recent Toronto &amp; Remote opportunities, or use the browser bookmarklet on Indeed/Glassdoor/LinkedIn.</div>
+        </div>
+      </div>
+
+      <div id="tab-tracker" class="tab-panel hidden">
+        <section class="stats-grid">
+          <div class="card stat-card">
+            <div class="stat-value" id="stat-applied">0</div>
+            <div class="stat-label">Total Applied</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-value" id="stat-warm-intros">0</div>
+            <div class="stat-label">Warm Intros Sent</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-value" id="stat-replies">0</div>
+            <div class="stat-label">Replies Received</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-value" id="stat-interviews">0</div>
+            <div class="stat-label">Interviews / Offers</div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="filter-bar">
+            <input id="tracker-search" type="search" placeholder="Search applied jobs, contacts, notes..." />
+            <select id="tracker-stage-filter">
+              <option value="all">Stage: All</option>
+              <option value="applied">Applied</option>
+              <option value="screening">Screening</option>
+              <option value="interview">Interview</option>
+              <option value="offer">Offer</option>
+              <option value="rejected">Rejected</option>
+              <option value="ghosted">Ghosted</option>
+              <option value="withdrawn">Withdrawn</option>
+            </select>
+            <select id="tracker-warm-filter">
+              <option value="all">Warm Intro: All</option>
+              <option value="sent">Warm Intro Sent</option>
+              <option value="none">No Warm Intro</option>
+            </select>
+            <select id="tracker-reply-filter">
+              <option value="all">Reply: All</option>
+              <option value="received">Reply Received</option>
+              <option value="none">No Reply Yet</option>
+            </select>
+            <select id="tracker-tag-filter">
+              <option value="">Tag: All</option>
+            </select>
+          </div>
+        </section>
+
+        <div id="tracker-list" class="jobs-list">
+          <div class="card empty-state">No jobs marked as applied yet.</div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

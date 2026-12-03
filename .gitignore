@@ -1,0 +1,15 @@
+.env
+outputs/
+data/
+profile/master-profile.md
+latex/resume.tex
+latex/tectonic.exe
+latex/tectonic.zip
+*.pdf
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.synctex.gz
+.DS_Store
+Thumbs.db
